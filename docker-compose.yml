@@ -1,0 +1,99 @@
+# Runs everything: docker compose up --build   then open http://localhost:3080
+name: circleup-suite
+
+x-service-env: &service-env
+  DB_HOST: mysql
+  DB_USER: circleup
+  DB_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env and fill it in}
+  JWT_SECRET: ${JWT_SECRET:?}
+  INTERNAL_KEY: ${INTERNAL_KEY:?}
+  AUTH_URL: http://auth-service:8081
+  NOTIFICATION_URL: http://notification-service:8083
+  CHAT_URL: http://chat-service:8082
+
+x-service: &service
+  restart: unless-stopped
+  mem_limit: 400m
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?}
+      MYSQL_USER: circleup
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # TCP, because the temporary server used during setup only listens on a socket
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ucircleup -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
+
+  auth-service:
+    <<: *service
+    image: circleup/auth-service:1.0.0
+    build: { context: backend, args: { SERVICE: auth-service } }
+    environment:
+      <<: *service-env
+
+  chat-service:
+    <<: *service
+    image: circleup/chat-service:1.0.0
+    build: { context: backend, args: { SERVICE: chat-service } }
+    environment:
+      <<: *service-env
+
+  notification-service:
+    <<: *service
+    image: circleup/notification-service:1.0.0
+    build: { context: backend, args: { SERVICE: notification-service } }
+    environment:
+      <<: *service-env
+
+  payment-service:
+    <<: *service
+    image: circleup/payment-service:1.0.0
+    build: { context: backend, args: { SERVICE: payment-service } }
+    environment:
+      <<: *service-env
+      PAYMENTS_MODE: ${PAYMENTS_MODE:-mock}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+
+  trip-service:
+    <<: *service
+    image: circleup/trip-service:1.0.0
+    build: { context: backend, args: { SERVICE: trip-service } }
+    environment:
+      <<: *service-env
+
+  gateway:
+    image: circleup/gateway:1.0.0
+    build: { context: backend, args: { SERVICE: gateway } }
+    restart: unless-stopped
+    mem_limit: 400m
+    environment:
+      AUTH_URL: http://auth-service:8081
+      CHAT_URL: http://chat-service:8082
+      CHAT_WS_URL: ws://chat-service:8082
+      NOTIFICATION_URL: http://notification-service:8083
+      PAYMENT_URL: http://payment-service:8084
+      TRIP_URL: http://trip-service:8085
+
+  frontend:
+    image: circleup/frontend:1.0.0
+    build: { context: frontend }
+    restart: unless-stopped
+    depends_on: [gateway]
+    ports:
+      - "${WEB_PORT:-3080}:80"
+
+volumes:
+  mysql-data:

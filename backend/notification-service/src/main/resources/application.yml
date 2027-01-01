@@ -1,0 +1,7 @@
+server:
+  port: 8083
+spring:
+  application.name: notification-service
+  config.import: classpath:circleup-defaults.yml
+circleup:
+  db: circleup_notification

@@ -1,0 +1,14 @@
+server:
+  port: 8084
+spring:
+  application.name: payment-service
+  config.import: classpath:circleup-defaults.yml
+circleup:
+  db: circleup_payment
+  payments:
+    # razorpay: real gateway, needs the keys below. mock: no money moves, for development only.
+    mode: ${PAYMENTS_MODE:mock}
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    currency: INR

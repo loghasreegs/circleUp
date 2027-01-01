@@ -1,0 +1,7 @@
+server:
+  port: 8085
+spring:
+  application.name: trip-service
+  config.import: classpath:circleup-defaults.yml
+circleup:
+  db: circleup_trip
